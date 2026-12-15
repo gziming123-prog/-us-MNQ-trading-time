@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <script id="hatch-space-target">
+    (() => {
+      const params = new URLSearchParams(location.hash.slice(1));
+      const root = document.documentElement;
+      if (params.get("hatch_target") === "tv") root.dataset.hatchTarget = "tv";
+      const widget = params.get("hatch_view") === "widget";
+      root.dataset.hatchView = widget ? "widget" : "app";
+      if (widget) {
+        root.dataset.hatchWidget = params.get("hatch_widget") || "default";
+        root.dataset.hatchInstance = params.get("hatch_instance") || "";
+        const sizes = ["small", "medium", "large", "watch", "watch_round"];
+        root.dataset.hatchSize = sizes.includes(params.get("hatch_size")) ? params.get("hatch_size") : "small";
+        const style = document.createElement("style");
+        style.textContent = 'html[data-hatch-view="widget"], html[data-hatch-view="widget"] body { background: transparent; }';
+        document.head.prepend(style);
+      }
+    })();
+  </script>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>美中时间 · 期货与纳斯达克交易时间</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
+      :root{
+        --bg:#f4f6f2;
+        --surface:#ffffff;
+        --surface2:#eef1ec;
+        --ink:#17211a;
+        --muted:#5c6b60;
+        --line:#dde3dc;
+        --green:#177245;
+        --green-bg:#e3f2e8;
+        --amber:#9a6700;
+        --amber-bg:#fdf0d3;
+        --red:#b42318;
+        --red-bg:#fdecea;
+        --dark-panel:#17211a;
+        --dark-panel-ink:#f2f5f1;
+        --radius-lg:20px;
+        --radius-md:14px;
+        --radius-sm:10px;
+      }
+      @media (prefers-color-scheme: dark){
+        :root{
+          --bg:#101410;
+          --surface:#1a211b;
+          --surface2:#232b24;
+          --ink:#eef3ee;
+          --muted:#a7b5aa;
+          --line:#2e3a30;
+          --green:#4cc07e;
+          --green-bg:#1d3326;
+          --amber:#f2c14e;
+          --amber-bg:#3a2f14;
+          --red:#ff8a7a;
+          --red-bg:#3d211d;
+          --dark-panel:#eef3ee;
+          --dark-panel-ink:#17211a;
+        }
+      }
+      *{box-sizing:border-box}
+      html,body{margin:0;padding:0}
+      body{
+        font-family:"Noto Sans SC", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+        background:var(--bg);
+        color:var(--ink);
+        -webkit-font-smoothing:antialiased;
+      }
+      .mono{font-family:"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric:tabular-nums; letter-spacing:-0.02em}
+      /* ---------- APP ---------- */
+      .app{max-width:880px;margin:0 auto;padding:20px 16px 48px}
+      html[data-hatch-view="widget"] .app{display:none}
+      .widget{display:none}
+      html[data-hatch-view="widget"] .widget{display:flex}
+
+      .status-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+      .status-pill{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;font-weight:700;font-size:14px;border:1px solid var(--line);background:var(--surface)}
+      .dot{width:10px;height:10px;border-radius:50%;background:var(--muted);flex:none}
+      .dot.on{background:var(--green);box-shadow:0 0 0 4px var(--green-bg)}
+      .dot.halt{background:var(--amber);box-shadow:0 0 0 4px var(--amber-bg)}
+      .dot.off{background:var(--red);box-shadow:0 0 0 4px var(--red-bg)}
+      .tz-note{font-size:13px;color:var(--muted)}
+      .nq-strip{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--green);border-radius:var(--radius-md);padding:12px 16px;margin-bottom:14px;color:var(--ink);text-decoration:none;font-size:15px;line-height:1.5}
+      .nq-strip strong{font-weight:900}
+      .nq-strip .go{margin-left:auto;font-weight:700;color:var(--green);white-space:nowrap}
+      #nasdaq{scroll-margin-top:16px}
+
+      .hero{
+        background:var(--dark-panel);color:var(--dark-panel-ink);
+        border-radius:var(--radius-lg);padding:26px 22px 22px;
+      }
+      .hero-label{font-size:13px;font-weight:700;letter-spacing:.14em;opacity:.75}
+      .hero-clock{font-size:clamp(56px,13vw,96px);line-height:1;font-weight:700;margin:8px 0 4px}
+      .hero-clock .sec{font-size:.42em;opacity:.65;font-weight:600}
+      .hero-date{font-size:16px;opacity:.9}
+      .hero-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}
+      @media (max-width:560px){.hero-grid{grid-template-columns:1fr}}
+      .hero-cell{background:rgba(127,127,127,.14);border:1px solid rgba(127,127,127,.22);border-radius:var(--radius-md);padding:14px 16px}
+      .hero-cell .k{font-size:12px;font-weight:700;letter-spacing:.1em;opacity:.7}
+      .hero-cell .v{font-size:26px;font-weight:700;margin-top:4px}
+      .hero-cell .s{font-size:13px;opacity:.8;margin-top:2px}
+
+      .countdown{
+        margin-top:14px;background:var(--surface);border:1px solid var(--line);
+        border-radius:var(--radius-lg);padding:20px 22px;
+        display:flex;align-items:center;gap:18px;flex-wrap:wrap;
+      }
+      .cd-label{font-size:13px;color:var(--muted);font-weight:700}
+      .cd-name{font-size:20px;font-weight:900;margin-top:2px}
+      .cd-time{margin-left:auto;text-align:right}
+      .cd-num{font-size:38px;font-weight:700;line-height:1}
+      .cd-at{font-size:13px;color:var(--muted);margin-top:4px}
+
+      .nq-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);padding:20px 22px}
+      .nq-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+      .nq-label{font-size:12px;font-weight:700;letter-spacing:.12em;color:var(--muted)}
+      .nq-clock{font-size:clamp(44px,10vw,68px);line-height:1.05;font-weight:700;margin:4px 0 2px}
+      .nq-date{font-size:15px;color:var(--muted)}
+      .nq-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+      @media (max-width:560px){.nq-grid{grid-template-columns:1fr}}
+      .nq-cell{background:var(--surface2);border-radius:var(--radius-md);padding:14px 16px}
+      .nq-cell .k{font-size:12px;font-weight:700;letter-spacing:.1em;color:var(--muted)}
+      .nq-cell .v{font-size:30px;font-weight:700;margin-top:2px}
+      .nq-cell .s{font-size:13px;color:var(--muted);margin-top:2px;line-height:1.5}
+      .nq-next{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+      .nq-note{font-size:13px;color:var(--muted);line-height:1.7;margin:14px 0 0}
+      .w-nq{font-size:13px;color:var(--muted);white-space:nowrap}
+      html[data-hatch-size="small"] .w-nq{font-size:12px}
+      html[data-hatch-size="large"] .w-nq{font-size:15px}
+
+      h2{font-size:19px;font-weight:900;margin:30px 0 6px}
+      .sub{font-size:14px;color:var(--muted);margin:0 0 14px;line-height:1.6}
+
+      .timeline{display:flex;flex-direction:column;gap:10px}
+      .ev{
+        background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md);
+        padding:16px 18px;display:flex;gap:16px;align-items:flex-start;
+      }
+      .ev.is-next{border-color:var(--green);box-shadow:0 0 0 1px var(--green)}
+      .ev.is-past{opacity:.55}
+      .ev-time{flex:none;width:118px}
+      .ev-time .ct{font-size:24px;font-weight:700;line-height:1.1}
+      .ev-time .local{font-size:12px;color:var(--muted);margin-top:3px;line-height:1.4}
+      .ev-body{flex:1;min-width:0}
+      .ev-title{font-size:17px;font-weight:900;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+      .tag{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px}
+      .tag-next{background:var(--green-bg);color:var(--green)}
+      .tag-past{background:var(--surface2);color:var(--muted)}
+      .ev-desc{font-size:14px;color:var(--muted);line-height:1.65;margin-top:4px}
+      .ev-alarm{margin-top:8px;font-size:13px;font-weight:700;color:var(--amber);background:var(--amber-bg);display:inline-block;padding:5px 10px;border-radius:8px}
+      @media (max-width:560px){
+        .ev{flex-direction:column;gap:8px}
+        .ev-time{width:auto}
+      }
+
+      .tz-diff-line{font-size:16px;font-weight:700;line-height:1.6;margin:-6px 0 4px}
+      .tz-diff-small{font-size:13px;color:var(--muted);line-height:1.6;margin:0 0 14px}
+
+      .alarm-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);padding:8px 20px 16px}
+      .alarm-row{display:flex;align-items:center;gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}
+      .alarm-row:last-of-type{border-bottom:none}
+      .alarm-row .a-body{flex:1;min-width:0}
+      .alarm-row .a-title{font-size:16px;font-weight:700}
+      .alarm-row .a-desc{font-size:13px;color:var(--muted);margin-top:2px;line-height:1.5}
+      .switch{
+        flex:none;width:56px;height:36px;border-radius:999px;border:1px solid var(--line);
+        background:var(--surface2);position:relative;cursor:pointer;padding:0;min-height:36px;
+      }
+      .switch::after{content:"";position:absolute;top:3px;left:3px;width:28px;height:28px;border-radius:50%;background:var(--surface);border:1px solid var(--line);transition:left .18s ease, background .18s ease}
+      .switch[aria-checked="true"]{background:var(--green);border-color:var(--green)}
+      .switch[aria-checked="true"]::after{left:23px;background:#fff;border-color:#fff}
+      .alarm-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+      .btn{
+        appearance:none;border:1px solid var(--line);background:var(--surface);color:var(--ink);
+        font:inherit;font-weight:700;font-size:15px;padding:10px 18px;border-radius:12px;cursor:pointer;min-height:44px;
+      }
+      .btn.primary{background:var(--green);border-color:var(--green);color:#fff}
+      @media (prefers-color-scheme: dark){.btn.primary{color:#0d1a11}}
+      .btn:active{transform:translateY(1px)}
+      .alarm-note{font-size:13px;color:var(--muted);line-height:1.7;margin-top:12px}
+      .alarm-note strong{color:var(--ink)}
+
+      .explain{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);padding:20px 22px}
+      .explain p{font-size:15px;line-height:1.8;margin:0 0 10px}
+      .explain p:last-child{margin-bottom:0}
+      .explain .hl{background:var(--amber-bg);color:var(--amber);font-weight:700;padding:1px 6px;border-radius:6px;white-space:nowrap}
+
+      .foot{margin-top:26px;font-size:12px;color:var(--muted);line-height:1.7;text-align:center}
+
+      /* alarm overlay */
+      .overlay{
+        position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;
+        background:rgba(10,14,10,.72);padding:20px;
+      }
+      .overlay.show{display:flex}
+      .overlay-card{
+        background:var(--surface);color:var(--ink);border-radius:20px;max-width:420px;width:100%;
+        padding:28px 24px;text-align:center;border:3px solid var(--amber);
+        animation:pulse-border 1s ease-in-out infinite alternate;
+      }
+      @keyframes pulse-border{from{box-shadow:0 0 0 0 rgba(242,193,78,.0)}to{box-shadow:0 0 0 10px rgba(242,193,78,.25)}}
+      @media (prefers-reduced-motion: reduce){.overlay-card{animation:none}}
+      .overlay-card .o-k{font-size:13px;font-weight:700;letter-spacing:.12em;color:var(--amber)}
+      .overlay-card .o-t{font-size:26px;font-weight:900;margin:8px 0 6px;line-height:1.35}
+      .overlay-card .o-d{font-size:15px;color:var(--muted);line-height:1.6}
+      .overlay-card .btn{margin-top:18px;width:100%}
+
+      /* ---------- WIDGET ---------- */
+      .widget{
+        width:100%;height:100dvh;flex-direction:column;justify-content:center;gap:2px;
+        padding:14px 16px;color:var(--ink);
+      }
+      .w-status{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden}
+      .w-status .w-tz{color:var(--muted);font-weight:500}
+      .w-clock{font-size:44px;font-weight:700;line-height:1.05;white-space:nowrap}
+      .w-next{font-size:13px;color:var(--muted);line-height:1.45}
+      .w-next strong{color:var(--ink)}
+      .w-cd{font-size:20px;font-weight:700;white-space:nowrap}
+      html[data-hatch-size="small"] .w-clock{font-size:34px}
+      html[data-hatch-size="small"] .w-cd{font-size:15px}
+      html[data-hatch-size="small"] .w-next{font-size:12px}
+      html[data-hatch-size="small"] .w-status .w-tz{display:none}
+      html[data-hatch-size="small"] .widget{padding:10px 12px;gap:4px}
+      html[data-hatch-size="large"] .w-clock{font-size:64px}
+      html[data-hatch-size="large"] .w-next{font-size:15px}
+      html[data-hatch-size="large"] .w-cd{font-size:26px}
+      html[data-hatch-widget] .widget{background:transparent}
+      html[data-hatch-size="watch"] .widget, html[data-hatch-size="watch_round"] .widget{align-items:center;text-align:center}
+      html[data-hatch-size="watch_round"] .widget{padding:26px}
+    </style>
+  </head>
+  <body>
+
+    <!-- ============ WIDGET ============ -->
+    <section class="widget" aria-label="美中时间小组件">
+      <div class="w-status"><span class="dot" id="wDot"></span><span id="wStatus">—</span><span class="w-tz">· 美中 CT</span></div>
+      <div class="w-clock mono" id="wClock">--:--</div>
+      <div class="w-next" id="wNext">—</div>
+      <div class="w-cd mono" id="wCd"></div>
+      <div class="w-nq" id="wNq">—</div>
+    </section>
+
+    <!-- ============ APP ============ -->
+    <main class="app">
+      <div class="status-row">
+        <span class="status-pill"><span class="dot" id="statusDot"></span><span id="statusText">正在读取时间…</span></span>
+        <span class="tz-note" id="tzNote"></span>
+      </div>
+
+      <a class="nq-strip" href="#nasdaq" aria-label="跳到纳斯达克交易时间">
+        <span class="dot" id="topNqDot"></span>
+        <span><strong>纳斯达克交易时间</strong> · <span id="topNqText">正在读取…</span></span>
+        <span class="go">查看 ↓</span>
+      </a>
+
+      <h2 id="nasdaq">纳斯达克交易时间</h2>
+      <p class="sub">纳斯达克按美国东部时间（纽约）开收市：周一到周五 9:30 开盘、16:00 收盘。下面同时换算成美中时间和中国时间，不用自己算。</p>
+
+      <section class="nq-card" aria-label="纳斯达克交易时间">
+        <div class="nq-head">
+          <span class="status-pill"><span class="dot" id="nqDot"></span><span id="nqStatus">正在读取时间…</span></span>
+          <span class="tz-note" id="nqTzNote"></span>
+        </div>
+        <div class="nq-label">美国东部时间 · NEW YORK / EASTERN TIME</div>
+        <div class="nq-clock mono" id="nqClock">--:--:--</div>
+        <div class="nq-date" id="nqDate">—</div>
+        <div class="nq-grid">
+          <div class="nq-cell">
+            <div class="k">开盘</div>
+            <div class="v mono">9:30</div>
+            <div class="s" id="nqOpenConv">—</div>
+          </div>
+          <div class="nq-cell">
+            <div class="k">收盘</div>
+            <div class="v mono">16:00</div>
+            <div class="s" id="nqCloseConv">—</div>
+          </div>
+        </div>
+        <div class="nq-next">
+          <div>
+            <div class="cd-label">下一个纳指关键时间</div>
+            <div class="cd-name" id="nqNextName">—</div>
+          </div>
+          <div class="cd-time">
+            <div class="cd-num mono" id="nqNextCd">--:--:--</div>
+            <div class="cd-at" id="nqNextAt">—</div>
+          </div>
+        </div>
+        <p class="nq-note">盘前交易 4:00–9:30、盘后交易 16:00–20:00（均为美东时间），状态里会标出来。美国节假日纳斯达克休市，这个页面没算节假日，节假日当天状态会显示不准。</p>
+      </section>
+
+      <section class="countdown" aria-label="期货下一个关键时间">
+        <div>
+          <div class="cd-label">期货下一个关键时间</div>
+          <div class="cd-name" id="nextName">—</div>
+        </div>
+        <div class="cd-time">
+          <div class="cd-num mono" id="nextCd">--:--:--</div>
+          <div class="cd-at" id="nextAt">—</div>
+        </div>
+      </section>
+
+      <section class="hero" style="margin-top:14px" aria-label="美国中部时间">
+        <div class="hero-label">美国中部时间 · CHICAGO / CENTRAL TIME</div>
+        <div class="hero-clock mono"><span id="ctClock">--:--:--</span></div>
+        <div class="hero-date" id="ctDate">—</div>
+        <div class="hero-grid">
+          <div class="hero-cell">
+            <div class="k">中国时间 · 北京</div>
+            <div class="v mono" id="cnClock">--:--:--</div>
+            <div class="s" id="cnDate">—</div>
+          </div>
+          <div class="hero-cell">
+            <div class="k">时差</div>
+            <div class="v" id="diffText">—</div>
+            <div class="s">下面所有时间都同时写了美中时间和中国时间，不用自己换算</div>
+          </div>
+        </div>
+      </section>
+
+      <h2>期货：一个交易日的时间表</h2>
+      <p class="sub">期货的一天从下午 5 点开市开始，到第二天下午 4 点收市结束。中间每天下午 4 点到 5 点停盘 1 小时结算。下面按先后顺序排，时间都是当天这一轮的。</p>
+      <p class="tz-diff-line" id="tzDiffLine">中国时间比美中快 14 小时，比美东快 13 小时。</p>
+      <p class="tz-diff-small">上面是今天的时差。美国实行夏令时时，这两个数字会各少 1 小时；页面会自动更新，不用手动改。</p>
+
+      <div class="timeline" id="timeline"></div>
+
+      <h2>提前 5 分钟闹钟</h2>
+      <p class="sub">到点前 5 分钟，这个页面会响铃 + 弹出提醒。三个闹钟默认都开着，可以单独关掉。</p>
+
+      <div class="alarm-card">
+        <div class="alarm-row">
+          <div class="a-body">
+            <div class="a-title">日内结束前提醒</div>
+            <div class="a-desc">美中 15:40 响铃 —— 离日内保证金结束（15:45）还有 5 分钟，该平仓就平仓</div>
+          </div>
+          <button class="switch" role="switch" aria-checked="true" data-alarm="intraday" aria-label="日内结束前提醒开关"></button>
+        </div>
+        <div class="alarm-row">
+          <div class="a-body">
+            <div class="a-title">收市前提醒</div>
+            <div class="a-desc">美中 15:55 响铃 —— 离收市 / 停盘（16:00）还有 5 分钟</div>
+          </div>
+          <button class="switch" role="switch" aria-checked="true" data-alarm="close" aria-label="收市前提醒开关"></button>
+        </div>
+        <div class="alarm-row">
+          <div class="a-body">
+            <div class="a-title">开市前提醒</div>
+            <div class="a-desc">美中 16:55 响铃 —— 离开市（17:00）还有 5 分钟</div>
+          </div>
+          <button class="switch" role="switch" aria-checked="true" data-alarm="open" aria-label="开市前提醒开关"></button>
+        </div>
+        <div class="alarm-actions">
+          <button class="btn primary" id="enableSoundBtn" type="button">开启声音提醒</button>
+          <button class="btn" id="testBtn" type="button">试听一下铃声</button>
+        </div>
+        <p class="alarm-note" id="soundNote"><strong>先点一次「开启声音提醒」</strong>，浏览器才允许这个页面出声。闹钟只在这个页面开着的时候有效，关掉页面就不响了；手机上请保持页面在前台。到点时页面会一直响到你点「知道了」为止。</p>
+      </div>
+
+      <h2>为什么 15:45 最重要</h2>
+      <div class="explain">
+        <p>日内保证金只到 <span class="hl">美中时间 15:45</span>。日内保证金比全额的初始保证金低很多，但过了 15:45 还拿着仓，就要按全额的初始保证金算，具体金额以你 NinjaTrader 账户里实时显示的为准。</p>
+        <p>账户里钱不够，系统会直接按市价帮你平仓，还要收违规费。所以最稳的做法是：<strong>15:40 闹钟一响，就检查仓位，15:45 之前自己平掉。</strong></p>
+        <p>每天 16:00 到 17:00 停盘 1 小时是结算时间，交易所算当天的盈亏。周日 17:00 开市，周五 16:00 收市，周六全天休市。</p>
+      </div>
+
+      <p class="foot">期货时间按芝加哥时区（America/Chicago）自动算夏令时：夏天 CDT（UTC−5），冬天 CST（UTC−6）。纳斯达克按纽约时区（America/New_York）：夏天 EDT（UTC−4），冬天 EST（UTC−5）。页面都会自动切换，不用手动改。中国时间按北京时间（UTC+8），没有夏令时。<br />保证金的具体金额会变，以你账户里实时显示的为准。</p>
+    </main>
+
+    <!-- alarm overlay -->
+    <div class="overlay" id="overlay" role="alertdialog" aria-modal="true" aria-labelledby="overlayTitle">
+      <div class="overlay-card">
+        <div class="o-k">⏰ 提前 5 分钟提醒</div>
+        <div class="o-t" id="overlayTitle">—</div>
+        <div class="o-d" id="overlayDesc">—</div>
+        <button class="btn primary" id="overlayBtn" type="button">知道了，关掉铃声</button>
+      </div>
+    </div>
+
+    <script>
+      (function(){
+        "use strict";
+        var TZ = "America/Chicago";
+        var ETZ = "America/New_York";
+        var CNTZ = "Asia/Shanghai";
+        var WEEK = ["周日","周一","周二","周三","周四","周五","周六"];
+
+        // ---------- helpers ----------
+        function partsIn(tz, date){
+          var fmt = new Intl.DateTimeFormat("en-US",{timeZone:tz,year:"numeric",month:"numeric",day:"numeric",hour:"numeric",minute:"numeric",second:"numeric",hour12:false,weekday:"short"});
+          var map = {};
+          fmt.formatToParts(date).forEach(function(p){ map[p.type]=p.value; });
+          var wdMap = {Sun:0,Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6};
+          return {
+            year:+map.year, month:+map.month, day:+map.day,
+            hour:(+map.hour)%24, minute:+map.minute, second:+map.second,
+            weekday: wdMap[map.weekday]
+          };
+        }
+        function tzAbbr(date, tz){
+          try{
+            var s = new Intl.DateTimeFormat("en-US",{timeZone:tz,timeZoneName:"short"}).format(date);
+            var m = s.match(/(CST|CDT|EST|EDT|GMT[+-]\d+)$/);
+            // fallback: compute offset
+            if(m) return m[1];
+          }catch(e){}
+          return "";
+        }
+        function tzOffsetLabel(date, tz){
+          var ct = partsIn(tz, date);
+          var utcH = date.getUTCHours(), utcM = date.getUTCMinutes();
+          // pseudo minutes
+          var ctMin = ct.hour*60+ct.minute, utcMin = utcH*60+utcM;
+          var diff = ctMin - utcMin;
+          // adjust for date line differences using day comparison
+          var utcDay = date.getUTCDate();
+          if(ct.day > utcDay) diff += 1440;
+          if(ct.day < utcDay) diff -= 1440;
+          var sign = diff<=0 ? "−" : "+";
+          var abs = Math.abs(diff);
+          var h = Math.floor(abs/60), mm = abs%60;
+          return "UTC"+sign+h+(mm?(":"+String(mm).padStart(2,"0")):"");
+        }
+        function pad(n){ return String(n).padStart(2,"0"); }
+        function fmtHMS(h,m,s){ return pad(h)+":"+pad(m)+":"+pad(s); }
+        function fmtHM(mins){
+          mins = ((mins%1440)+1440)%1440;
+          return pad(Math.floor(mins/60))+":"+pad(mins%60);
+        }
+        // minutes to add to a wall time in fromTz to get the same instant's wall time in toTz
+        function shiftMinutes(date, fromTz, toTz){
+          var from = partsIn(fromTz, date);
+          var to = partsIn(toTz, date);
+          var fromPseudo = Date.UTC(from.year, from.month-1, from.day, from.hour, from.minute);
+          var toPseudo = Date.UTC(to.year, to.month-1, to.day, to.hour, to.minute);
+          return Math.round((toPseudo - fromPseudo)/60000);
+        }
+        function ctEventToLocal(ctMins, shift){
+          var total = ctMins + shift;
+          var dayOff = Math.floor(total/1440);
+          var label = dayOff===0 ? "" : (dayOff===1 ? "（次日）" : (dayOff===-1 ? "（前一日）" : ""));
+          return { text: fmtHM(total), dayOff: dayOff, label: label };
+        }
+
+        // ---------- schedule model ----------
+        // Events for a given CT weekday (the calendar day on which the clock time falls)
+        // 15:45 intraday end: Mon-Fri ; 16:00 close/halt: Mon-Fri ; 17:00 open: Sun-Thu
+        function eventsOn(weekday){
+          var evs = [];
+          if(weekday>=1 && weekday<=5){
+            evs.push({key:"intraday", name:"日内保证金结束", short:"日内结束", mins:15*60+45, alarmMins:15*60+40,
+              desc:"过了这个时间还拿着仓，就要按全额初始保证金算。钱不够系统会直接平仓，所以要在这之前自己平掉。"});
+            evs.push({key:"close", name: weekday===5 ? "收市（本周结束）" : "收市 · 开始停盘", short:"收市", mins:16*60, alarmMins:15*60+55,
+              desc: weekday===5 ? "周五收市，之后休市到周日下午 5 点再开。" : "停盘 1 小时结算，当天的盈亏在这段时间算清楚。"});
+          }
+          if(weekday===0 || (weekday>=1 && weekday<=4)){
+            evs.push({key:"open", name: weekday===0 ? "开市（本周开始）" : "开市（停盘结束）", short:"开市", mins:17*60, alarmMins:16*60+55,
+              desc: weekday===0 ? "周日开市，新一周的交易从这里开始，之后一直交易到周五下午 4 点。" : "停盘结束，重新开始交易。这一轮交易到第二天下午 3:45 之前都算日内保证金。"});
+          }
+          return evs;
+        }
+        function statusFor(ct){
+          var mins = ct.hour*60+ct.minute, wd = ct.weekday;
+          if(wd===6) return {code:"off", text:"周末休市", cls:"off"};
+          if(wd===5 && mins>=16*60) return {code:"off", text:"周末休市", cls:"off"};
+          if(wd===0 && mins<17*60) return {code:"off", text:"周末休市 · 今晚 5 点开市", cls:"off"};
+          if(mins>=16*60 && mins<17*60) return {code:"halt", text:"停盘结算中 · 5 点开市", cls:"halt"};
+          if(mins>=15*60+45 && mins<16*60) return {code:"warn", text:"交易中 · 已过日内时间，注意保证金", cls:"halt"};
+          return {code:"on", text:"交易中 · 日内保证金时段", cls:"on"};
+        }
+        // Nasdaq (Eastern Time): regular session Mon-Fri 9:30-16:00, pre 4:00-9:30, post 16:00-20:00
+        function nasdaqStatus(et){
+          var mins = et.hour*60+et.minute, wd = et.weekday;
+          if(wd===0 || wd===6) return {code:"off", text:"纳指休市（周末）", cls:"off", short:"休市"};
+          if(mins>=570 && mins<960) return {code:"on", text:"纳指交易中", cls:"on", short:"交易中"};
+          if(mins>=240 && mins<570) return {code:"pre", text:"纳指盘前交易", cls:"halt", short:"盘前"};
+          if(mins>=960 && mins<1200) return {code:"post", text:"纳指盘后交易", cls:"halt", short:"盘后"};
+          return {code:"off", text:"纳指休市", cls:"off", short:"休市"};
+        }
+        function nextNasdaq(et){
+          var nowMins = et.hour*60+et.minute + et.second/60;
+          for(var d=0; d<5; d++){
+            var wd = (et.weekday + d)%7;
+            if(wd===0 || wd===6) continue;
+            var cands = [{name:"纳斯达克开盘", mins:570}, {name:"纳斯达克收盘", mins:960}];
+            for(var i=0; i<cands.length; i++){
+              var remain = d*1440 + cands[i].mins - nowMins;
+              if(remain > -0.02) return {name:cands[i].name, mins:cands[i].mins, dayOffset:d, weekday:wd, remainMin:remain};
+            }
+          }
+          return null;
+        }
+        // Build upcoming event instances: each instance knows its CT date offset (days from today's CT date)
+        function upcomingEvents(now){
+          var ct = partsIn(TZ, now);
+          var nowMins = ct.hour*60+ct.minute + ct.second/60;
+          var list = [];
+          for(var d=0; d<5; d++){
+            var wd = (ct.weekday + d)%7;
+            eventsOn(wd).forEach(function(ev){
+              var abs = d*1440 + ev.mins;
+              var alarmAbs = d*1440 + ev.alarmMins;
+              list.push({ev:ev, dayOffset:d, weekday:wd, absMins:abs, alarmAbsMins:alarmAbs,
+                remainMin: abs - nowMins, alarmRemainMin: alarmAbs - nowMins});
+            });
+          }
+          list.sort(function(a,b){ return a.absMins-b.absMins; });
+          return {ct:ct, nowMins:nowMins, list:list};
+        }
+
+        // ---------- alarm state (in-memory only) ----------
+        var alarmOn = {intraday:true, close:true, open:true};
+        var fired = {}; // key: dayOffset-weekday-key-alarm -> true (per page session, keyed also by CT date string)
+        var audioCtx = null, ringing = null;
+
+        function ensureAudio(){
+          if(!audioCtx){
+            try{ audioCtx = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){}
+          }
+          if(audioCtx && audioCtx.state==="suspended"){ audioCtx.resume(); }
+          return audioCtx;
+        }
+        function beepOnce(t0){
+          if(!audioCtx) return;
+          var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+          o.type="sine"; o.frequency.value=880;
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.exponentialRampToValueAtTime(0.5, t0+0.03);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0+0.55);
+          o.connect(g); g.connect(audioCtx.destination);
+          o.start(t0); o.stop(t0+0.6);
+        }
+        function startRinging(){
+          ensureAudio();
+          stopRinging();
+          var count = 0;
+          function ring(){
+            if(!audioCtx) return;
+            var t = audioCtx.currentTime;
+            beepOnce(t); beepOnce(t+0.7); beepOnce(t+1.4);
+            count++;
+          }
+          ring();
+          ringing = setInterval(ring, 3200);
+        }
+        function stopRinging(){
+          if(ringing){ clearInterval(ringing); ringing=null; }
+        }
+
+        var overlay = document.getElementById("overlay");
+        function fireAlarm(inst){
+          var ev = inst.ev;
+          document.getElementById("overlayTitle").textContent = "还有 5 分钟：" + ev.name;
+          document.getElementById("overlayDesc").textContent =
+            "美中时间 " + fmtHM(ev.mins) + " 是「" + ev.name + "」，现在提前提醒你。需要平仓或准备开仓的，趁这 5 分钟处理。";
+          overlay.classList.add("show");
+          startRinging();
+          if("Notification" in window && Notification.permission==="granted"){
+            try{ new Notification("⏰ 还有 5 分钟：" + ev.name, {body:"美中时间 "+fmtHM(ev.mins)+" · "+ev.name}); }catch(e){}
+          }
+          if(navigator.vibrate){ try{ navigator.vibrate([200,100,200,100,400]); }catch(e){} }
+        }
+        document.getElementById("overlayBtn").addEventListener("click", function(){
+          overlay.classList.remove("show"); stopRinging();
+        });
+
+        document.querySelectorAll(".switch").forEach(function(sw){
+          sw.addEventListener("click", function(){
+            var key = sw.getAttribute("data-alarm");
+            var on = sw.getAttribute("aria-checked")!=="true";
+            sw.setAttribute("aria-checked", on?"true":"false");
+            alarmOn[key]=on;
+            ensureAudio();
+          });
+        });
+        document.getElementById("enableSoundBtn").addEventListener("click", function(){
+          ensureAudio();
+          var note = document.getElementById("soundNote");
+          if("Notification" in window && Notification.permission==="default"){
+            Notification.requestPermission().then(function(){
+              note.innerHTML = "<strong>声音已开启。</strong>到点前 5 分钟会响铃并弹提醒。闹钟只在这个页面开着的时候有效，关掉页面就不响了。";
+            });
+          } else {
+            note.innerHTML = "<strong>声音已开启。</strong>到点前 5 分钟会响铃并弹提醒。闹钟只在这个页面开着的时候有效，关掉页面就不响了。";
+          }
+          // short confirmation beep
+          if(audioCtx){ beepOnce(audioCtx.currentTime+0.05); }
+        });
+        document.getElementById("testBtn").addEventListener("click", function(){
+          ensureAudio();
+          if(!audioCtx){
+            document.getElementById("soundNote").innerHTML = "<strong>这个浏览器不让出声。</strong>换个浏览器打开这个页面再试。";
+            return;
+          }
+          var t = audioCtx.currentTime;
+          beepOnce(t); beepOnce(t+0.7); beepOnce(t+1.4);
+        });
+
+        // ---------- render ----------
+        var timelineEl = document.getElementById("timeline");
+        // Build static timeline rows once (order within a trading round: open 17:00 -> intraday 15:45 -> close 16:00)
+        var ROWS = [
+          {key:"open", ctMins:17*60, title:"开市", desc:"新一轮交易开始。周日是本周第一次开市；周一到周四是每天停盘 1 小时后重新开市。从这里开始到第二天 15:45，都算日内保证金。", alarm:"16:55 闹钟响"},
+          {key:"intraday", ctMins:15*60+45, title:"日内保证金结束", desc:"最重要的一条。过了 15:45 还拿着仓，保证金就从日内的小数目跳到全额初始保证金。钱不够，系统直接平仓 + 收违规费。", alarm:"15:40 闹钟响"},
+          {key:"close", ctMins:16*60, title:"收市 · 停盘开始", desc:"停盘 1 小时结算。周五 16:00 是本周收市，之后休市到周日 17:00。", alarm:"15:55 闹钟响"}
+        ];
+        ROWS.forEach(function(r){
+          var div = document.createElement("div");
+          div.className="ev"; div.id="row-"+r.key;
+          div.innerHTML =
+            '<div class="ev-time"><div class="ct mono"></div><div class="local"></div></div>'+
+            '<div class="ev-body"><div class="ev-title"></div><div class="ev-desc"></div><span class="ev-alarm"></span></div>';
+          div.querySelector(".ev-title").textContent = r.title;
+          div.querySelector(".ev-desc").textContent = r.desc;
+          div.querySelector(".ev-alarm").textContent = "⏰ 提前 5 分钟：" + r.alarm;
+          timelineEl.appendChild(div);
+        });
+
+        function fmtAheadHours(mins){
+          var h = mins/60;
+          return "快 " + (Number.isInteger(h) ? h : h.toFixed(1)) + " 小时";
+        }
+        function fmtCountdown(totalSec){
+          totalSec = Math.max(0, Math.floor(totalSec));
+          var d = Math.floor(totalSec/86400), h = Math.floor((totalSec%86400)/3600), m = Math.floor((totalSec%3600)/60), s = totalSec%60;
+          if(d>0) return d+"天 "+pad(h)+":"+pad(m)+":"+pad(s);
+          return pad(h)+":"+pad(m)+":"+pad(s);
+        }
+
+        function tick(){
+          var now = new Date();
+          var ct = partsIn(TZ, now);
+          var shift = shiftMinutes(now, TZ, CNTZ);
+          var etShift = shiftMinutes(now, ETZ, CNTZ);
+          var abbr = tzAbbr(now, TZ);
+          var offLabel = tzOffsetLabel(now, TZ);
+
+          // hero clocks
+          document.getElementById("ctClock").textContent = fmtHMS(ct.hour, ct.minute, ct.second);
+          document.getElementById("ctDate").textContent =
+            ct.year+"年"+ct.month+"月"+ct.day+"日 · "+WEEK[ct.weekday]+" · 芝加哥"+(abbr?(" · "+abbr+" "+offLabel):(" · "+offLabel));
+          var cn = partsIn(CNTZ, now);
+          document.getElementById("cnClock").textContent = fmtHMS(cn.hour, cn.minute, cn.second);
+          document.getElementById("cnDate").textContent =
+            cn.year+"年"+cn.month+"月"+cn.day+"日 · "+WEEK[cn.weekday]+" · 北京时间 UTC+8";
+          var diffH = shift/60;
+          var diffText = diffH===0 ? "和美中时间一样" :
+            (diffH>0 ? "中国比美中快 "+(Number.isInteger(diffH)?diffH:diffH.toFixed(1))+" 小时"
+                     : "中国比美中慢 "+(Number.isInteger(-diffH)?-diffH:(-diffH).toFixed(1))+" 小时");
+          document.getElementById("diffText").textContent = diffText;
+          document.getElementById("tzDiffLine").textContent =
+            "中国时间比美中" + fmtAheadHours(shift) + "，比美东" + fmtAheadHours(etShift) + "。";
+          document.getElementById("tzNote").textContent = "芝加哥时区自动算夏令时，现在是 " + (abbr||offLabel);
+
+          // status
+          var st = statusFor(ct);
+          var dot = document.getElementById("statusDot");
+          dot.className = "dot " + st.cls;
+          document.getElementById("statusText").textContent = st.text;
+
+          // upcoming
+          var up = upcomingEvents(now);
+          var future = up.list.filter(function(x){ return x.remainMin > -0.02; });
+          var next = future[0];
+          // today's rows state: find instance with dayOffset 0 for each key
+          ROWS.forEach(function(r){
+            var row = document.getElementById("row-"+r.key);
+            var loc = ctEventToLocal(r.ctMins, shift);
+            row.querySelector(".ct").textContent = fmtHM(r.ctMins);
+            row.querySelector(".local").innerHTML = "美中时间<br />中国 " + loc.text + loc.label;
+            var instToday = up.list.filter(function(x){ return x.dayOffset===0 && x.ev.key===r.key; })[0];
+            var titleEl = row.querySelector(".ev-title");
+            titleEl.querySelectorAll(".tag").forEach(function(t){ t.remove(); });
+            row.classList.remove("is-next","is-past");
+            if(next && next.ev.key===r.key && next.dayOffset===0){
+              row.classList.add("is-next");
+              var tag=document.createElement("span"); tag.className="tag tag-next"; tag.textContent="下一个"; titleEl.appendChild(tag);
+            } else if(instToday && instToday.remainMin < 0){
+              row.classList.add("is-past");
+              var tag2=document.createElement("span"); tag2.className="tag tag-past"; tag2.textContent="今天已过"; titleEl.appendChild(tag2);
+            }
+          });
+
+          if(next){
+            var remainSec = next.remainMin*60 - (ct.second - ct.second); // remainMin already includes seconds fraction
+            remainSec = next.remainMin*60;
+            document.getElementById("nextName").textContent = next.ev.name;
+            document.getElementById("nextCd").textContent = fmtCountdown(remainSec);
+            var locN = ctEventToLocal(next.ev.mins, shift);
+            var dayLabel = next.dayOffset===0 ? "今天" : (next.dayOffset===1 ? "明天" : WEEK[next.weekday]);
+            document.getElementById("nextAt").textContent =
+              dayLabel + " 美中 " + fmtHM(next.ev.mins) + " · 中国 " + locN.text + locN.label + " · 闹钟 " + fmtHM(next.ev.alarmMins) + " 响";
+            // widget
+            document.getElementById("wNext").innerHTML = "下一个：<strong>"+next.ev.short+"</strong> · 美中 "+fmtHM(next.ev.mins);
+            document.getElementById("wCd").textContent = "倒计时 " + fmtCountdown(remainSec);
+          }
+          document.getElementById("wClock").textContent = pad(ct.hour)+":"+pad(ct.minute);
+          var wShort = st.code==="on" ? "交易中" : (st.code==="halt" ? "停盘中" : (st.code==="warn" ? "交易中·已过日内" : "休市"));
+          document.getElementById("wStatus").textContent = wShort;
+          document.getElementById("wDot").className = "dot " + st.cls;
+
+          // Nasdaq (Eastern Time)
+          var et = partsIn(ETZ, now);
+          var etAbbr = tzAbbr(now, ETZ);
+          var etOff = tzOffsetLabel(now, ETZ);
+          var nqSt = nasdaqStatus(et);
+          document.getElementById("nqDot").className = "dot " + nqSt.cls;
+          document.getElementById("nqStatus").textContent = nqSt.text;
+          document.getElementById("nqTzNote").textContent = "纽约时区自动算夏令时，现在是 " + (etAbbr || etOff);
+          document.getElementById("nqClock").textContent = fmtHMS(et.hour, et.minute, et.second);
+          document.getElementById("nqDate").textContent =
+            et.year+"年"+et.month+"月"+et.day+"日 · "+WEEK[et.weekday]+" · 纽约"+(etAbbr?(" · "+etAbbr+" "+etOff):(" · "+etOff));
+          var etToCt = etShift - shift; // minutes to add to an ET wall time to get CT wall time
+          function nqConvText(etMins){
+            var loc = ctEventToLocal(etMins, etShift);
+            var ctc = ctEventToLocal(etMins, etToCt);
+            return "美东时间 · 美中 " + ctc.text + ctc.label + " · 中国 " + loc.text + loc.label;
+          }
+          document.getElementById("nqOpenConv").textContent = nqConvText(570);
+          document.getElementById("nqCloseConv").textContent = nqConvText(960);
+          var nqNext = nextNasdaq(et);
+          if(nqNext){
+            document.getElementById("nqNextName").textContent = nqNext.name;
+            document.getElementById("nqNextCd").textContent = fmtCountdown(nqNext.remainMin*60);
+            var locNQ = ctEventToLocal(nqNext.mins, etShift);
+            var ctNQ = ctEventToLocal(nqNext.mins, etToCt);
+            var dayLabelNQ = nqNext.dayOffset===0 ? "今天" : (nqNext.dayOffset===1 ? "明天" : WEEK[nqNext.weekday]);
+            document.getElementById("nqNextAt").textContent =
+              dayLabelNQ + " 美东 " + fmtHM(nqNext.mins) + " · 美中 " + ctNQ.text + ctNQ.label + " · 中国 " + locNQ.text + locNQ.label;
+          }
+          document.getElementById("wNq").textContent = "纳指" + nqSt.short + " · 美东 " + pad(et.hour)+":"+pad(et.minute);
+          document.getElementById("topNqDot").className = "dot " + nqSt.cls;
+          document.getElementById("topNqText").textContent = nqSt.text + " · 美东 " + pad(et.hour)+":"+pad(et.minute)+":"+pad(et.second) + " · 周一到周五 9:30 开盘、16:00 收盘（美东）";
+
+          // alarm check: fire when within the alarm minute and not fired
+          var dateKey = ct.year+"-"+ct.month+"-"+ct.day;
+          up.list.forEach(function(inst){
+            if(!alarmOn[inst.ev.key]) return;
+            var key = dateKey + "-d"+inst.dayOffset + "-" + inst.ev.key;
+            if(fired[key]) return;
+            // alarm moment: alarmAbsMins relative; trigger when 0 <= (nowMins passed) i.e. alarmRemain in (-1, 0]
+            if(inst.alarmRemainMin <= 0 && inst.alarmRemainMin > -1 && inst.remainMin > 0){
+              fired[key]=true;
+              fireAlarm(inst);
+            }
+          });
+        }
+        tick();
+        setInterval(tick, 500);
+      })();
+    </script>
+  </body>
+</html>
