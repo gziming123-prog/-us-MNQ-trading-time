@@ -262,7 +262,7 @@
       </a>
 
       <h2 id="nasdaq">纳斯达克交易时间</h2>
-      <p class="sub">纳斯达克按美国东部时间（纽约）开收市：周一到周五 9:30 开盘、16:00 收盘。下面同时换算成美中时间和中国时间，不用自己算。</p>
+      <p class="sub">纳斯达克按美国东部时间（纽约）开收市：周一到周五 9:30 开盘、16:00 收盘。下面同时换算成洛杉矶时间、美中时间和中国时间，不用自己算。</p>
 
       <section class="nq-card" aria-label="纳斯达克交易时间">
         <div class="nq-head">
@@ -390,6 +390,7 @@
         "use strict";
         var TZ = "America/Chicago";
         var ETZ = "America/New_York";
+        var PTZ = "America/Los_Angeles";
         var CNTZ = "Asia/Shanghai";
         var WEEK = ["周日","周一","周二","周三","周四","周五","周六"];
 
@@ -719,10 +720,12 @@
           document.getElementById("nqDate").textContent =
             et.year+"年"+et.month+"月"+et.day+"日 · "+WEEK[et.weekday]+" · 纽约"+(etAbbr?(" · "+etAbbr+" "+etOff):(" · "+etOff));
           var etToCt = etShift - shift; // minutes to add to an ET wall time to get CT wall time
+          var etToPt = shiftMinutes(now, ETZ, PTZ); // minutes to add to an ET wall time to get Los Angeles wall time
           function nqConvText(etMins){
             var loc = ctEventToLocal(etMins, etShift);
             var ctc = ctEventToLocal(etMins, etToCt);
-            return "美东时间 · 美中 " + ctc.text + ctc.label + " · 中国 " + loc.text + loc.label;
+            var ptc = ctEventToLocal(etMins, etToPt);
+            return "美东时间 · 洛杉矶 " + ptc.text + ptc.label + " · 美中 " + ctc.text + ctc.label + " · 中国 " + loc.text + loc.label;
           }
           document.getElementById("nqOpenConv").textContent = nqConvText(570);
           document.getElementById("nqCloseConv").textContent = nqConvText(960);
@@ -732,13 +735,19 @@
             document.getElementById("nqNextCd").textContent = fmtCountdown(nqNext.remainMin*60);
             var locNQ = ctEventToLocal(nqNext.mins, etShift);
             var ctNQ = ctEventToLocal(nqNext.mins, etToCt);
+            var ptNQ = ctEventToLocal(nqNext.mins, etToPt);
             var dayLabelNQ = nqNext.dayOffset===0 ? "今天" : (nqNext.dayOffset===1 ? "明天" : WEEK[nqNext.weekday]);
             document.getElementById("nqNextAt").textContent =
-              dayLabelNQ + " 美东 " + fmtHM(nqNext.mins) + " · 美中 " + ctNQ.text + ctNQ.label + " · 中国 " + locNQ.text + locNQ.label;
+              dayLabelNQ + " 美东 " + fmtHM(nqNext.mins) + " · 洛杉矶 " + ptNQ.text + ptNQ.label + " · 美中 " + ctNQ.text + ctNQ.label + " · 中国 " + locNQ.text + locNQ.label;
           }
           document.getElementById("wNq").textContent = "纳指" + nqSt.short + " · 美东 " + pad(et.hour)+":"+pad(et.minute);
           document.getElementById("topNqDot").className = "dot " + nqSt.cls;
-          document.getElementById("topNqText").textContent = nqSt.text + " · 美东 " + pad(et.hour)+":"+pad(et.minute)+":"+pad(et.second) + " · 周一到周五 9:30 开盘、16:00 收盘（美东）";
+          var ptOpen = ctEventToLocal(570, etToPt), ptClose = ctEventToLocal(960, etToPt);
+          var ctOpen = ctEventToLocal(570, etToCt), ctClose = ctEventToLocal(960, etToCt);
+          var cnOpen = ctEventToLocal(570, etShift), cnClose = ctEventToLocal(960, etShift);
+          document.getElementById("topNqText").textContent = nqSt.text + " · 美东 " + pad(et.hour)+":"+pad(et.minute)+":"+pad(et.second) +
+            " · 周一到周五开盘 美东 9:30 / 洛杉矶 " + ptOpen.text + " / 美中 " + ctOpen.text + " / 中国 " + cnOpen.text + cnOpen.label +
+            "，收盘 美东 16:00 / 洛杉矶 " + ptClose.text + " / 美中 " + ctClose.text + " / 中国 " + cnClose.text + cnClose.label;
 
           // alarm check: fire when within the alarm minute and not fired
           var dateKey = ct.year+"-"+ct.month+"-"+ct.day;
